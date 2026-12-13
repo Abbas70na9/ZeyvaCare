@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { setAdminAuthenticated } from "../../data/storage";
+import BrandLogo from "../BrandLogo";
 
 interface Props {
   onLoginSuccess: () => void;
@@ -46,9 +47,7 @@ export default function AdminLogin({ onLoginSuccess, onBackToStore }: Props) {
             Back to Live Store
           </button>
           <div className="flex flex-col items-center leading-none">
-            <span className="font-serif text-3xl text-ink">
-              Zeyva<span className="text-blush-400">.</span>
-            </span>
+            <BrandLogo variant="login" />
             <span className="text-[10px] tracking-[0.35em] uppercase text-gold font-medium mt-1">
               Admin Portal
             </span>
@@ -88,7 +87,7 @@ export default function AdminLogin({ onLoginSuccess, onBackToStore }: Props) {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="ZeyvaCareAdmin"
+                placeholder="Enter username"
                 className="w-full px-4 py-3 rounded-xl border border-cream-dark bg-cream/40 focus:bg-white focus:outline-none focus:border-blush-300 focus:ring-2 focus:ring-blush-100 transition text-sm text-ink"
               />
             </div>
