@@ -12,6 +12,8 @@ import {
   saveStoredReviews,
   getStoredSocialLinks,
   saveStoredSocialLinks,
+  getStoredLogo,
+  saveStoredLogo,
   syncWithSupabase,
   resetAllToDefaults,
   setAdminAuthenticated,
@@ -23,12 +25,62 @@ import {
 } from "../../lib/supabase";
 import type { Product, Bundle, FAQItem, ReviewItem, ReviewMedia, SocialLinks } from "../../types/store";
 import ReviewMediaLightbox from "../ReviewMediaLightbox";
+import BrandLogo from "../BrandLogo";
 import { formatRelativeTime } from "../../utils/relativeTime";
 import { useLiveClock } from "../../utils/useLiveClock";
 
 interface Props {
   onBackToStore: () => void;
   onLogout: () => void;
+}
+
+/** Reads an image file and returns a small data-URL (max 600px) that is safe to store. */
+function fileToLogoDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith("image/")) {
+      reject(new Error("Please choose an image file (PNG, JPG, WEBP or SVG)."));
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      reject(new Error("This image is larger than 5MB. Please choose a smaller file."));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read this file."));
+    reader.onload = () => {
+      const original = String(reader.result);
+      if (file.type === "image/svg+xml") {
+        if (original.length > 300_000) {
+          reject(new Error("This SVG is too large. Please use a PNG instead."));
+          return;
+        }
+        resolve(original);
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => reject(new Error("This image could not be opened. Try a PNG or JPG."));
+      img.onload = () => {
+        const MAX = 600;
+        const scale = Math.min(1, MAX / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Your browser could not process this image."));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        let out = canvas.toDataURL("image/webp", 0.92);
+        if (!out.startsWith("data:image/webp")) out = canvas.toDataURL("image/png");
+        resolve(out);
+      };
+      img.src = original;
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 type TabType = "products" | "bundles" | "faqs" | "reviews" | "settings" | "database";
@@ -44,6 +96,7 @@ export default function AdminDashboard({ onBackToStore, onLogout }: Props) {
   const [faqs, setFaqs] = useState<FAQItem[]>(() => getStoredFaqs());
   const [reviews, setReviews] = useState<ReviewItem[]>(() => getStoredReviews());
   const [socialLinks, setSocialLinks] = useState<SocialLinks>(() => getStoredSocialLinks());
+  const [logo, setLogo] = useState<string>(() => getStoredLogo());
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -98,9 +151,7 @@ export default function AdminDashboard({ onBackToStore, onLogout }: Props) {
             </button>
             <div className="h-5 w-px bg-cream-dark" />
             <div>
-              <span className="font-serif text-xl text-ink">
-                Zeyva<span className="text-blush-400">.</span>
-              </span>
+              <BrandLogo variant="admin" />
               <span className="ml-2 text-[10px] tracking-[0.25em] uppercase font-semibold text-gold bg-lavender-100 px-2 py-0.5 rounded-full">
                 Admin Panel
               </span>
@@ -243,6 +294,17 @@ export default function AdminDashboard({ onBackToStore, onLogout }: Props) {
 
         {activeTab === "settings" && (
           <SettingsManager
+            logo={logo}
+            onSaveLogo={(src) => {
+              const ok = saveStoredLogo(src);
+              if (ok) {
+                setLogo(src);
+                showToast(src ? "Logo updated on store! ✨" : "Logo removed. Text logo is showing now.");
+              } else {
+                showToast("Could not save logo. Try a smaller image.");
+              }
+              return ok;
+            }}
             socialLinks={socialLinks}
             setSocialLinks={(s) => {
               setSocialLinks(s);
@@ -265,6 +327,7 @@ export default function AdminDashboard({ onBackToStore, onLogout }: Props) {
               setFaqs(getStoredFaqs());
               setReviews(getStoredReviews());
               setSocialLinks(getStoredSocialLinks());
+              setLogo(getStoredLogo());
               showToast("Synced with Cloud Database! 🚀");
             }}
           />
@@ -298,7 +361,7 @@ function ProductsManager({
     const newProd: Product = {
       id: newId,
       name: "New Wellness Product",
-      subtitle: "Zeyva Care · Collection",
+      subtitle: "A2N-Store · Collection",
       price: 1999,
       compareAt: 3499,
       badge: "New",
@@ -1063,12 +1126,50 @@ function FaqsManager({
    4b. SETTINGS MANAGER (Footer Social Links)
 ===================================================================== */
 function SettingsManager({
+  logo,
+  onSaveLogo,
   socialLinks,
   setSocialLinks,
 }: {
+  logo: string;
+  onSaveLogo: (src: string) => boolean;
   socialLinks: SocialLinks;
   setSocialLinks: (s: SocialLinks) => void;
 }) {
+  const [pendingLogo, setPendingLogo] = useState<string>("");
+  const [logoError, setLogoError] = useState("");
+  const [logoBusy, setLogoBusy] = useState(false);
+
+  const handleLogoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow choosing the same file again
+    if (!file) return;
+    setLogoError("");
+    setLogoBusy(true);
+    try {
+      setPendingLogo(await fileToLogoDataUrl(file));
+    } catch (err) {
+      setPendingLogo("");
+      setLogoError(err instanceof Error ? err.message : "Could not use this image.");
+    } finally {
+      setLogoBusy(false);
+    }
+  };
+
+  const handleSaveLogo = () => {
+    if (!pendingLogo) return;
+    if (onSaveLogo(pendingLogo)) setPendingLogo("");
+  };
+
+  const handleRemoveLogo = () => {
+    if (window.confirm("Remove the logo? The text logo \"A2N.\" will be shown instead.")) {
+      onSaveLogo("");
+      setPendingLogo("");
+    }
+  };
+
+  const previewSrc = pendingLogo || logo;
+
   const [facebook, setFacebook] = useState(socialLinks.facebook || "");
   const [instagram, setInstagram] = useState(socialLinks.instagram || "");
   const [tiktok, setTiktok] = useState(socialLinks.tiktok || "");
@@ -1094,21 +1195,21 @@ function SettingsManager({
       label: "Facebook Page URL",
       value: facebook,
       setValue: setFacebook,
-      placeholder: "https://facebook.com/zeyvacare",
+      placeholder: "https://facebook.com/a2nstore",
     },
     {
       key: "instagram",
       label: "Instagram Profile URL",
       value: instagram,
       setValue: setInstagram,
-      placeholder: "https://instagram.com/zeyvacare",
+      placeholder: "https://instagram.com/a2nstore",
     },
     {
       key: "tiktok",
       label: "TikTok Profile URL",
       value: tiktok,
       setValue: setTiktok,
-      placeholder: "https://tiktok.com/@zeyvacare",
+      placeholder: "https://tiktok.com/@a2nstore",
     },
   ];
 
@@ -1117,8 +1218,74 @@ function SettingsManager({
       <div>
         <h2 className="font-serif text-2xl sm:text-3xl text-ink">Store Settings</h2>
         <p className="text-xs text-muted mt-1">
-          Manage the social media icons & links shown in the footer of your store.
+          Manage your store logo and the social media icons & links shown in the footer.
         </p>
+      </div>
+
+      {/* Store Logo */}
+      <div className="bg-white rounded-2xl border border-cream-dark p-6 shadow-sm space-y-4">
+        <h3 className="font-serif text-lg text-ink">🖼️ Store Logo</h3>
+        <p className="text-xs text-muted -mt-2">
+          Upload your A2N-Store logo. It shows in the website header, footer, admin panel and browser tab.
+          A PNG with a transparent background works best. Large images are resized automatically.
+        </p>
+
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+          <div className="w-full sm:w-56 h-24 rounded-xl border border-dashed border-cream-dark bg-cream/40 flex items-center justify-center overflow-hidden p-2">
+            {previewSrc ? (
+              <img src={previewSrc} alt="Logo preview" className="max-h-full max-w-full object-contain" />
+            ) : (
+              <span className="text-xs text-muted">No logo uploaded yet</span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="cursor-pointer bg-ink text-cream hover:bg-blush-500 px-5 py-2 rounded-full text-xs font-medium uppercase tracking-wider transition">
+              {logoBusy ? "Processing..." : logo || pendingLogo ? "Choose Another" : "Upload Logo"}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                onChange={handleLogoFile}
+                disabled={logoBusy}
+                className="hidden"
+              />
+            </label>
+
+            {pendingLogo && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleSaveLogo}
+                  className="bg-emerald-600 text-white hover:bg-emerald-700 px-5 py-2 rounded-full text-xs font-medium uppercase tracking-wider transition"
+                >
+                  Save Logo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingLogo("")}
+                  className="text-xs text-muted hover:text-ink px-3 py-2 transition"
+                >
+                  Cancel
+                </button>
+              </>
+            )}
+
+            {!pendingLogo && logo && (
+              <button
+                type="button"
+                onClick={handleRemoveLogo}
+                className="text-xs text-muted hover:text-red-600 px-3 py-2 transition"
+              >
+                Remove Logo
+              </button>
+            )}
+          </div>
+        </div>
+
+        {pendingLogo && (
+          <p className="text-xs text-amber-700">Preview only. Click "Save Logo" to show it on your store.</p>
+        )}
+        {logoError && <p className="text-xs text-red-600">{logoError}</p>}
       </div>
 
       <form
