@@ -17,7 +17,7 @@ export default function OrderModal({
   onClose,
   unitPrice,
   selectedBundle,
-  productName = "Zeyva Care Period Pain Relief Heating Pad",
+  productName = "A2N-Store Period Pain Relief Heating Pad",
   productImage = "/images/product-1.jpg",
 }: Props) {
   const [name, setName] = useState("");
@@ -98,7 +98,7 @@ export default function OrderModal({
         : "";
 
     const lines = [
-      "*🌸 New Order — Zeyva Care 🌸*",
+      "*🌸 New Order — A2N-Store 🌸*",
       "",
       `*Product:* ${productName}`,
       bundleLine,
@@ -161,7 +161,7 @@ export default function OrderModal({
         <div className="px-6 sm:px-8 pt-6 pb-5 border-b border-cream-dark flex items-start justify-between gap-4">
           <div>
             <p className="text-[10px] tracking-[0.25em] uppercase text-gold font-medium">
-              Zeyva Care
+              A2N-Store
             </p>
             <h2
               id="order-modal-title"
