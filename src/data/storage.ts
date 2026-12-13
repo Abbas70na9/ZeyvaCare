@@ -12,6 +12,8 @@ const KEYS = {
   MY_SUBMITTED_REVIEWS: "zeyva_my_submitted_reviews",
   SOCIAL_LINKS: "zeyva_social_links",
   SOCIAL_LINKS_TS: "zeyva_social_links_ts",
+  LOGO: "a2n_store_logo",
+  LOGO_TS: "a2n_store_logo_ts",
   AUTH: "zeyva_admin_session",
 };
 
@@ -85,10 +87,19 @@ export function getStoredProducts(): Product[] {
   const items = getJson<Product[]>(KEYS.PRODUCTS, DEFAULT_PRODUCTS);
   if (!Array.isArray(items) || items.length === 0) return DEFAULT_PRODUCTS;
   return items.map((p) => {
-    if (p.name === "Period Pain Relief Heating Pad") {
-      return { ...p, name: "Zeyva Care Period Pain Relief Heating Pad" };
+    let next = p;
+    if (next.name === "Period Pain Relief Heating Pad") {
+      next = { ...next, name: "A2N-Store Period Pain Relief Heating Pad" };
     }
-    return p;
+    // Brand rename: older saved data may still say "Zeyva Care"
+    if (/Zeyva Care/.test(next.name) || /Zeyva Care/.test(next.subtitle || "")) {
+      next = {
+        ...next,
+        name: next.name.replace(/Zeyva Care/g, "A2N-Store"),
+        subtitle: (next.subtitle || "").replace(/Zeyva Care/g, "A2N-Store"),
+      };
+    }
+    return next;
   });
 }
 
@@ -267,6 +278,48 @@ export function saveStoredSocialLinks(links: SocialLinks): void {
       }
     })();
   }
+}
+
+/* =========================================================================
+   STORE LOGO (uploaded from Admin Panel → Settings)
+   Stored as a small image data-URL string. Empty string = no logo (text logo).
+========================================================================= */
+export function getStoredLogo(): string {
+  const v = getJson<string>(KEYS.LOGO, "");
+  return typeof v === "string" ? v : "";
+}
+
+/** Returns false if the browser could not store it (e.g. storage full). */
+export function saveStoredLogo(src: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    localStorage.setItem(KEYS.LOGO, JSON.stringify(src));
+  } catch (err) {
+    console.error("Error saving logo:", err);
+    return false;
+  }
+  const now = Date.now();
+  setLocalTimestamp(KEYS.LOGO_TS, now);
+  notifyDataChanged();
+
+  const supabase = getSupabase();
+  if (supabase) {
+    (async () => {
+      try {
+        await supabase.from("store_settings").upsert(
+          {
+            key: "logo",
+            value: { src },
+            updated_at: new Date(now).toISOString(),
+          },
+          { onConflict: "key" }
+        );
+      } catch (err) {
+        console.warn("Supabase logo sync error:", err);
+      }
+    })();
+  }
+  return true;
 }
 
 /* =========================================================================
@@ -539,6 +592,24 @@ export async function syncWithSupabase(): Promise<{ success: boolean; message: s
       if (cloudTs >= localTs) {
         setJson(KEYS.SOCIAL_LINKS, socialData.value as SocialLinks);
         setLocalTimestamp(KEYS.SOCIAL_LINKS_TS, cloudTs);
+      }
+    }
+
+    // 2c. Sync settings (store logo)
+    const { data: logoData } = await supabase
+      .from("store_settings")
+      .select("*")
+      .eq("key", "logo")
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (logoData && logoData.value && typeof logoData.value.src === "string") {
+      const cloudTs = logoData.updated_at ? new Date(logoData.updated_at).getTime() : 0;
+      const localTs = getLocalTimestamp(KEYS.LOGO_TS);
+      if (cloudTs >= localTs) {
+        setJson(KEYS.LOGO, logoData.value.src);
+        setLocalTimestamp(KEYS.LOGO_TS, cloudTs);
       }
     }
 
