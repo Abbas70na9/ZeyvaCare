@@ -1,5 +1,5 @@
 import { DEFAULT_PRODUCTS, DEFAULT_BUNDLES, DEFAULT_FAQS, DEFAULT_REVIEWS } from "./initialData";
-import type { Product, Bundle, FAQItem, ReviewItem, SocialLinks } from "../types/store";
+import type { Product, ProductImage, Bundle, FAQItem, ReviewItem, SocialLinks } from "../types/store";
 import { getSupabase, isSupabaseConfigured } from "../lib/supabase";
 
 const KEYS = {
@@ -13,6 +13,8 @@ const KEYS = {
   SOCIAL_LINKS: "zeyva_social_links",
   SOCIAL_LINKS_TS: "zeyva_social_links_ts",
   LOGO: "a2n_store_logo",
+  PRODUCTS_TS: "a2n_products_ts",
+  BUNDLES_TS: "a2n_bundles_ts",
   LOGO_TS: "a2n_store_logo_ts",
   AUTH: "zeyva_admin_session",
 };
@@ -81,6 +83,57 @@ export function subscribeDataChanges(callback: () => void): () => void {
 }
 
 /* =========================================================================
+   CLOUD ERROR REPORTING (so the Admin Panel can tell you when a change
+   was saved only on this device and did NOT reach the cloud database)
+========================================================================= */
+const CLOUD_ERROR_EVENT = "a2n_cloud_error";
+
+function reportCloudError(what: string, error: unknown): void {
+  const msg =
+    error && typeof error === "object" && "message" in error
+      ? String((error as { message: unknown }).message)
+      : String(error);
+  console.warn(`Supabase ${what} error:`, error);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(CLOUD_ERROR_EVENT, { detail: `${what}: ${msg}` }));
+  }
+}
+
+export function subscribeCloudErrors(callback: (message: string) => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const handler = (e: Event) => callback(String((e as CustomEvent).detail || "Unknown error"));
+  window.addEventListener(CLOUD_ERROR_EVENT, handler);
+  return () => window.removeEventListener(CLOUD_ERROR_EVENT, handler);
+}
+
+/** Cloud stores each product image as text (a JSON string or a plain URL). */
+function parseCloudImages(raw: unknown, fallbackAlt: string): ProductImage[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ProductImage[] = [];
+  for (const item of raw) {
+    if (typeof item === "string") {
+      const t = item.trim();
+      if (t.startsWith("{")) {
+        try {
+          const o = JSON.parse(t);
+          if (o && typeof o.src === "string") {
+            out.push({ src: o.src, alt: typeof o.alt === "string" ? o.alt : fallbackAlt });
+            continue;
+          }
+        } catch {
+          // not JSON, treat as a plain URL below
+        }
+      }
+      out.push({ src: item, alt: fallbackAlt });
+    } else if (item && typeof item === "object" && typeof (item as { src?: unknown }).src === "string") {
+      const o = item as ProductImage;
+      out.push({ src: o.src, alt: o.alt || fallbackAlt });
+    }
+  }
+  return out;
+}
+
+/* =========================================================================
    PRODUCTS
 ========================================================================= */
 export function getStoredProducts(): Product[] {
@@ -104,6 +157,9 @@ export function getStoredProducts(): Product[] {
 }
 
 export function saveStoredProducts(products: Product[]): void {
+  const previous = getStoredProducts();
+  const now = Date.now();
+  setLocalTimestamp(KEYS.PRODUCTS_TS, now);
   setJson(KEYS.PRODUCTS, products);
 
   // Sync with Supabase in background
@@ -112,7 +168,7 @@ export function saveStoredProducts(products: Product[]): void {
     (async () => {
       try {
         for (const prod of products) {
-          await supabase.from("products").upsert({
+          const { error } = await supabase.from("products").upsert({
             id: prod.id,
             name: prod.name,
             subtitle: prod.subtitle,
@@ -123,11 +179,22 @@ export function saveStoredProducts(products: Product[]): void {
             images: prod.images,
             features: prod.features,
             is_active: prod.isActive ?? true,
-            updated_at: new Date().toISOString(),
+            updated_at: new Date(now).toISOString(),
           });
+          if (error) {
+            reportCloudError("products", error);
+            return;
+          }
+        }
+        // Remove products deleted in the admin panel
+        const currentIds = new Set(products.map((p) => p.id));
+        for (const old of previous) {
+          if (!currentIds.has(old.id)) {
+            await supabase.from("products").delete().eq("id", old.id);
+          }
         }
       } catch (e) {
-        console.warn("Supabase products sync error:", e);
+        reportCloudError("products", e);
       }
     })();
   }
@@ -142,6 +209,9 @@ export function getStoredBundles(): Bundle[] {
 }
 
 export function saveStoredBundles(bundles: Bundle[]): void {
+  const previous = getStoredBundles();
+  const now = Date.now();
+  setLocalTimestamp(KEYS.BUNDLES_TS, now);
   setJson(KEYS.BUNDLES, bundles);
 
   const supabase = getSupabase();
@@ -149,7 +219,7 @@ export function saveStoredBundles(bundles: Bundle[]): void {
     (async () => {
       try {
         for (const b of bundles) {
-          await supabase.from("bundles").upsert({
+          const { error } = await supabase.from("bundles").upsert({
             id: b.id,
             quantity: b.quantity,
             free_items: b.freeItems || 0,
@@ -161,9 +231,25 @@ export function saveStoredBundles(bundles: Bundle[]): void {
             badge: b.badge || null,
             popular: b.popular || false,
           });
+          if (error) {
+            reportCloudError("bundles", error);
+            return;
+          }
         }
+        const currentIds = new Set(bundles.map((b) => b.id));
+        for (const old of previous) {
+          if (!currentIds.has(old.id)) {
+            await supabase.from("bundles").delete().eq("id", old.id);
+          }
+        }
+        // Remember when bundles last changed, so other devices know which copy is newer
+        const { error: tsError } = await supabase.from("store_settings").upsert(
+          { key: "bundles_ts", value: { ts: now }, updated_at: new Date(now).toISOString() },
+          { onConflict: "key" }
+        );
+        if (tsError) reportCloudError("bundles", tsError);
       } catch (e) {
-        console.warn("Supabase bundles sync error:", e);
+        reportCloudError("bundles", e);
       }
     })();
   }
@@ -194,7 +280,7 @@ export function saveStoredBundlesVisible(visible: boolean): void {
     if (supabase) {
       (async () => {
         try {
-          await supabase.from("store_settings").upsert(
+          const { error } = await supabase.from("store_settings").upsert(
             {
               key: "bundles_visible",
               value: { visible },
@@ -202,8 +288,9 @@ export function saveStoredBundlesVisible(visible: boolean): void {
             },
             { onConflict: "key" }
           );
+          if (error) reportCloudError("settings", error);
         } catch (err) {
-          console.warn("Supabase settings sync error:", err);
+          reportCloudError("settings", err);
         }
       })();
     }
@@ -221,6 +308,7 @@ export function getStoredFaqs(): FAQItem[] {
 }
 
 export function saveStoredFaqs(faqs: FAQItem[]): void {
+  const previous = getStoredFaqs();
   setJson(KEYS.FAQS, faqs);
 
   const supabase = getSupabase();
@@ -229,15 +317,25 @@ export function saveStoredFaqs(faqs: FAQItem[]): void {
       try {
         for (let i = 0; i < faqs.length; i++) {
           const f = faqs[i];
-          await supabase.from("faqs").upsert({
+          const { error } = await supabase.from("faqs").upsert({
             id: f.id,
             question: f.question,
             answer: f.answer,
             order_index: i,
           });
+          if (error) {
+            reportCloudError("faqs", error);
+            return;
+          }
+        }
+        const currentIds = new Set(faqs.map((f) => f.id));
+        for (const old of previous) {
+          if (!currentIds.has(old.id)) {
+            await supabase.from("faqs").delete().eq("id", old.id);
+          }
         }
       } catch (e) {
-        console.warn("Supabase faqs sync error:", e);
+        reportCloudError("faqs", e);
       }
     })();
   }
@@ -265,7 +363,7 @@ export function saveStoredSocialLinks(links: SocialLinks): void {
   if (supabase) {
     (async () => {
       try {
-        await supabase.from("store_settings").upsert(
+        const { error } = await supabase.from("store_settings").upsert(
           {
             key: "social_links",
             value: links,
@@ -273,8 +371,9 @@ export function saveStoredSocialLinks(links: SocialLinks): void {
           },
           { onConflict: "key" }
         );
+        if (error) reportCloudError("social links", error);
       } catch (err) {
-        console.warn("Supabase social links sync error:", err);
+        reportCloudError("social links", err);
       }
     })();
   }
@@ -306,7 +405,7 @@ export function saveStoredLogo(src: string): boolean {
   if (supabase) {
     (async () => {
       try {
-        await supabase.from("store_settings").upsert(
+        const { error } = await supabase.from("store_settings").upsert(
           {
             key: "logo",
             value: { src },
@@ -314,8 +413,9 @@ export function saveStoredLogo(src: string): boolean {
           },
           { onConflict: "key" }
         );
+        if (error) reportCloudError("logo", error);
       } catch (err) {
-        console.warn("Supabase logo sync error:", err);
+        reportCloudError("logo", err);
       }
     })();
   }
@@ -524,6 +624,70 @@ export async function syncWithSupabase(): Promise<{ success: boolean; message: s
   }
 
   try {
+    // 0. Sync products & bundles (so price/image/offer changes reach every device)
+    const { data: prodData } = await supabase
+      .from("products")
+      .select("*")
+      .order("created_at", { ascending: true });
+
+    if (Array.isArray(prodData) && prodData.length > 0) {
+      const cloudTs = Math.max(
+        ...prodData.map((r) => (r.updated_at ? new Date(r.updated_at).getTime() : 0))
+      );
+      const localTs = getLocalTimestamp(KEYS.PRODUCTS_TS);
+      if (cloudTs >= localTs) {
+        const mappedProducts: Product[] = prodData.map((r) => {
+          const images = parseCloudImages(r.images, r.name || "Product");
+          return {
+            id: r.id,
+            name: r.name,
+            subtitle: r.subtitle || "",
+            price: Number(r.price) || 0,
+            compareAt: Number(r.compare_at) || 0,
+            badge: r.badge || "",
+            description: r.description || "",
+            images: images.length > 0 ? images : DEFAULT_PRODUCTS[0].images,
+            features: Array.isArray(r.features) ? r.features : [],
+            isActive: r.is_active ?? true,
+          };
+        });
+        setJson(KEYS.PRODUCTS, mappedProducts);
+        setLocalTimestamp(KEYS.PRODUCTS_TS, cloudTs);
+      }
+    }
+
+    const { data: bundleData } = await supabase
+      .from("bundles")
+      .select("*")
+      .order("id", { ascending: true });
+
+    if (Array.isArray(bundleData) && bundleData.length > 0) {
+      const { data: bundleTsRow } = await supabase
+        .from("store_settings")
+        .select("*")
+        .eq("key", "bundles_ts")
+        .limit(1)
+        .maybeSingle();
+      const cloudTs = bundleTsRow?.value?.ts ? Number(bundleTsRow.value.ts) || 0 : 0;
+      const localTs = getLocalTimestamp(KEYS.BUNDLES_TS);
+      if (cloudTs >= localTs) {
+        const mappedBundles: Bundle[] = bundleData.map((r) => ({
+          id: r.id,
+          quantity: r.quantity,
+          freeItems: r.free_items || 0,
+          totalPieces: r.total_pieces || r.quantity,
+          label: r.label,
+          sublabel: r.sublabel || undefined,
+          price: r.price,
+          savings: r.savings || 0,
+          badge: r.badge || undefined,
+          popular: !!r.popular,
+        }));
+        setJson(KEYS.BUNDLES, mappedBundles);
+        setLocalTimestamp(KEYS.BUNDLES_TS, cloudTs);
+      }
+    }
+
     // 1. Sync reviews
     const { data: revData, error: revError } = await supabase
       .from("reviews")
