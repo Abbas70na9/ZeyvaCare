@@ -3,16 +3,16 @@ import type { Product, Bundle, FAQItem, ReviewItem } from "../types/store";
 export const DEFAULT_PRODUCTS: Product[] = [
   {
     id: "zeyva-heating-pad",
-    name: "Zeyva Care Period Pain Relief Heating Pad",
-    subtitle: "Zeyva Care · Wellness Collection",
+    name: "A2N-Store Period Pain Relief Heating Pad",
+    subtitle: "A2N-Store · Wellness Collection",
     price: 1999,
     compareAt: 3499,
     badge: "Bestseller",
     description:
       "A cordless, rechargeable heating pad designed to bring instant, soothing warmth exactly where you need it. Slim, portable, and stylish — carry your comfort with you at home, at work, or on the go.",
     images: [
-      { src: "/images/product-1.jpg", alt: "Zeyva Care heating pad — front view" },
-      { src: "/images/product-2.jpg", alt: "Zeyva Care heating pad — side angle" },
+      { src: "/images/product-1.jpg", alt: "A2N-Store heating pad — front view" },
+      { src: "/images/product-2.jpg", alt: "A2N-Store heating pad — side angle" },
       { src: "/images/product-3.jpg", alt: "Woman holding heating pad against sweater" },
       { src: "/images/product-4.jpg", alt: "Flat lay with heating pad and wellness items" },
     ],
@@ -46,7 +46,7 @@ export const DEFAULT_FAQS: FAQItem[] = [
     id: "faq-2",
     question: "Is it safe to use for long periods?",
     answer:
-      "Yes. Zeyva Care features an intelligent auto-shutoff system and maintains a body-safe temperature range that's comfortable for extended wear.",
+      "Yes. A2N-Store features an intelligent auto-shutoff system and maintains a body-safe temperature range that's comfortable for extended wear.",
   },
   {
     id: "faq-3",
@@ -64,7 +64,7 @@ export const DEFAULT_FAQS: FAQItem[] = [
     id: "faq-5",
     question: "How is the product checked before delivery?",
     answer:
-      "Every Zeyva Care heating pad undergoes strict quality testing and is securely packed with protective cushioning before dispatch to ensure 100% flawless delivery.",
+      "Every A2N-Store heating pad undergoes strict quality testing and is securely packed with protective cushioning before dispatch to ensure 100% flawless delivery.",
   },
 ];
 
