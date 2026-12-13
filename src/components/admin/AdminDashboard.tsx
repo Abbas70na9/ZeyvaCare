@@ -14,6 +14,7 @@ import {
   saveStoredSocialLinks,
   getStoredLogo,
   saveStoredLogo,
+  subscribeCloudErrors,
   syncWithSupabase,
   resetAllToDefaults,
   setAdminAuthenticated,
@@ -98,10 +99,20 @@ export default function AdminDashboard({ onBackToStore, onLogout }: Props) {
   const [socialLinks, setSocialLinks] = useState<SocialLinks>(() => getStoredSocialLinks());
   const [logo, setLogo] = useState<string>(() => getStoredLogo());
 
-  const showToast = (msg: string) => {
+  const showToast = (msg: string, ms = 3500) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 3500);
+    setTimeout(() => setToast(null), ms);
   };
+
+  // Warn when a change was saved on this device but could NOT reach the cloud database
+  useEffect(
+    () =>
+      subscribeCloudErrors((m) =>
+        showToast(`⚠️ Saved on this device only. Cloud save failed (${m})`, 9000)
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   const handleLogout = () => {
     setAdminAuthenticated(false);
