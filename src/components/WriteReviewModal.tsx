@@ -94,7 +94,7 @@ export default function WriteReviewModal({ open, onClose, onSubmitted }: Props) 
       return;
     }
     if (!body.trim()) {
-      setError("Please write a few words about your experience with Zeyva.");
+      setError("Please write a few words about your experience with A2N-Store.");
       return;
     }
 
@@ -106,7 +106,7 @@ export default function WriteReviewModal({ open, onClose, onSubmitted }: Props) 
         name: name.trim(),
         location: location.trim() || "Pakistan",
         rating,
-        title: title.trim() || "My experience with Zeyva Care",
+        title: title.trim() || "My experience with A2N-Store",
         body: body.trim(),
         verified: true,
         media: mediaList.length > 0 ? mediaList : undefined,
@@ -196,7 +196,7 @@ export default function WriteReviewModal({ open, onClose, onSubmitted }: Props) 
             </div>
             <h3 className="font-serif text-2xl text-ink">Thank You for Reviewing! 🌸</h3>
             <p className="text-xs sm:text-sm text-muted max-w-md leading-relaxed">
-              Your review has been successfully submitted! Thank you for sharing your experience with Zeyva Care.
+              Your review has been successfully submitted! Thank you for sharing your experience with A2N-Store.
             </p>
           </div>
         ) : (
