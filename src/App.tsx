@@ -3,6 +3,7 @@ import OrderModal from "./components/OrderModal";
 import AdminPage from "./components/admin/AdminPage";
 import WriteReviewModal from "./components/WriteReviewModal";
 import ReviewMediaLightbox from "./components/ReviewMediaLightbox";
+import BrandLogo, { useStoreLogo } from "./components/BrandLogo";
 import {
   getStoredProducts,
   getStoredBundles,
@@ -61,6 +62,19 @@ export default function App() {
   const [faqs, setFaqs] = useState<FAQItem[]>(() => getStoredFaqs());
   const [reviews, setReviews] = useState<ReviewItem[]>(() => getStoredReviews());
   const [socialLinks, setSocialLinks] = useState<SocialLinks>(() => getStoredSocialLinks());
+
+  // Use the uploaded logo as the browser-tab icon too
+  const storeLogo = useStoreLogo();
+  useEffect(() => {
+    if (!storeLogo) return;
+    let link = document.querySelector<HTMLLinkElement>("link[rel='icon']");
+    if (!link) {
+      link = document.createElement("link");
+      link.rel = "icon";
+      document.head.appendChild(link);
+    }
+    link.href = storeLogo;
+  }, [storeLogo]);
 
   // Active product displayed on landing page
   const activeProduct = useMemo(() => {
@@ -319,12 +333,7 @@ function Header({
 
         {/* Center: Logo */}
         <a href="#top" className="flex flex-col items-center leading-none">
-          <span className="font-serif text-2xl sm:text-3xl tracking-tight text-ink">
-            Zeyva<span className="text-blush-400">.</span>
-          </span>
-          <span className="text-[9px] tracking-[0.35em] uppercase text-muted mt-0.5">
-            Care
-          </span>
+          <BrandLogo variant="header" />
         </a>
 
         {/* Right: icons */}
@@ -388,7 +397,7 @@ function Hero({
       <div className="relative h-[92vh] min-h-[560px] sm:h-[88vh] w-full overflow-hidden">
         <img
           src="/images/hero.jpg"
-          alt="Woman relaxing with Zeyva Care heating pad"
+          alt="Woman relaxing with A2N-Store heating pad"
           className="absolute inset-0 w-full h-full object-cover"
         />
         {/* Overlay gradient for contrast */}
@@ -402,7 +411,7 @@ function Hero({
               New Wellness Essential
             </p>
             <h1 className="font-serif text-5xl sm:text-6xl md:text-7xl leading-[1.02] text-white drop-shadow-[0_2px_16px_rgba(0,0,0,0.35)]">
-              Zeyva Care
+              A2N-Store
             </h1>
             <p className="mt-5 text-lg sm:text-xl text-white/90 max-w-md leading-relaxed font-light drop-shadow-[0_1px_8px_rgba(0,0,0,0.3)]">
               Soothing warmth, effortless relief. The comfort your body deserves,
@@ -536,7 +545,7 @@ function ProductSection({
           {/* Info */}
           <div className="lg:pt-4">
             <p className="text-[10px] tracking-[0.3em] uppercase text-gold font-medium mb-3">
-              {product.subtitle || "Zeyva Care · Wellness Collection"}
+              {product.subtitle || "A2N-Store · Wellness Collection"}
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl leading-tight text-ink">
               {product.name}
@@ -749,7 +758,7 @@ function BenefitsSection() {
         <div className="grid lg:grid-cols-2 gap-14 lg:gap-20 items-center">
           <div className="relative order-2 lg:order-1">
             <div className="aspect-[4/5] rounded-3xl overflow-hidden shadow-xl">
-              <img src="/images/product-3.jpg" alt="Zeyva Care in use" className="w-full h-full object-cover" />
+              <img src="/images/product-3.jpg" alt="A2N-Store in use" className="w-full h-full object-cover" />
             </div>
             <div className="hidden sm:block absolute -bottom-6 -right-6 lg:-right-10 bg-white rounded-2xl p-5 shadow-xl max-w-[220px]">
               <div className="flex items-center gap-2 mb-2">
@@ -764,7 +773,7 @@ function BenefitsSection() {
 
           <div className="order-1 lg:order-2">
             <p className="text-[10px] tracking-[0.3em] uppercase text-gold font-medium mb-3">
-              The Zeyva Difference
+              The A2N-Store Difference
             </p>
             <h2 className="font-serif text-4xl sm:text-5xl leading-[1.05] text-ink">
               Say goodbye to painkillers.
@@ -1212,7 +1221,7 @@ function ReviewsSection({
         {/* Bottom CTA Banner */}
         <div className="mt-14 text-center bg-blush-50 border border-blush-100 rounded-3xl p-8 sm:p-10 space-y-3">
           <p className="text-[10px] tracking-[0.3em] uppercase text-gold font-semibold">
-            Have you received your Zeyva Care?
+            Have you received your A2N-Store order?
           </p>
           <h3 className="font-serif text-2xl sm:text-3xl text-ink">
             Join thousands of comfortable, pain-free women.
@@ -1291,7 +1300,7 @@ function TrustBanner({ onOrderClick, product }: { onOrderClick: () => void; prod
           you've been waiting for.
         </h2>
         <p className="mt-5 text-muted max-w-xl mx-auto">
-          Order today and get your Zeyva Care heating pad delivered to your door — free in Lahore,
+          Order today and get your A2N-Store heating pad delivered to your door — free in Lahore,
           with cash on delivery available nationwide.
         </p>
         <button
@@ -1356,12 +1365,7 @@ function Footer({
         <div className="grid md:grid-cols-4 gap-10">
           <div className="md:col-span-2 max-w-sm">
             <div className="flex flex-col leading-none">
-              <span className="font-serif text-3xl text-white">
-                Zeyva<span className="text-blush-300">.</span>
-              </span>
-              <span className="text-[9px] tracking-[0.35em] uppercase text-cream/50 mt-0.5">
-                Care
-              </span>
+              <BrandLogo variant="footer" />
             </div>
             <p className="mt-5 text-sm leading-relaxed text-cream/70">
               Premium wellness essentials designed for the modern woman. Because
@@ -1415,7 +1419,7 @@ function Footer({
 
         <div className="mt-12 pt-6 border-t border-cream/10 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-cream/50">
           <div className="flex items-center gap-2">
-            <p>© {new Date().getFullYear()} Zeyva Care. All rights reserved.</p>
+            <p>© {new Date().getFullYear()} A2N-Store. All rights reserved.</p>
             {/* Hidden admin access point: very small subtle dot with generous click area */}
             <button
               onClick={onAdminClick}
